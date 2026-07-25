@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+/* Hub Digital: ambient motion + entrance/hover micro-interactions. Kept as
+   plain CSS (rather than Alpine/JS) since it's purely decorative and needs
+   no state -- cheaper to run and easier to disable for reduced motion. */
+@keyframes ardesk-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes ardesk-blob {
+    0%,
+    100% {
+        transform: translate(0, 0) scale(1);
+    }
+    33% {
+        transform: translate(24px, -32px) scale(1.08);
+    }
+    66% {
+        transform: translate(-20px, 18px) scale(0.94);
+    }
+}
+
+@keyframes ardesk-ring {
+    0% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+    100% {
+        transform: scale(1.5);
+        opacity: 0;
+    }
+}
+
+@keyframes ardesk-shine {
+    from {
+        transform: translateX(-150%) skewX(-15deg);
+    }
+    to {
+        transform: translateX(250%) skewX(-15deg);
+    }
+}
+
+.ardesk-fade-up {
+    animation: ardesk-fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ardesk-blob {
+    animation: ardesk-blob 16s ease-in-out infinite;
+}
+
+.ardesk-ring {
+    animation: ardesk-ring 2.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* background-color MUST be set here (via --ardesk-base-bg) rather than as an
+   inline style="background-color: ..." on the element -- an inline
+   declaration wins over every stylesheet rule targeting the same property,
+   :hover/:active included, no matter how specific. Setting only custom
+   properties inline (which the browser doesn't treat as "already decided")
+   is what lets the pseudo-classes below actually take effect. */
+.ardesk-card {
+    background-color: var(--ardesk-base-bg, transparent);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.ardesk-card:hover {
+    transform: translateY(-2px) scale(1.035);
+    background-color: var(--ardesk-hover-bg, var(--ardesk-base-bg, transparent));
+    box-shadow: 0 12px 32px -10px var(--ardesk-glow, transparent);
+}
+
+/* :active covers a finger press on touch (no :hover there) as much as a
+   mouse click -- the quick scale-down + duration cut is what sells the
+   "physical button" feel on tap. */
+.ardesk-card:active {
+    transform: translateY(0) scale(0.97);
+    background-color: var(--ardesk-hover-bg, var(--ardesk-base-bg, transparent));
+    transition-duration: 0.1s;
+}
+
+.ardesk-shine {
+    position: relative;
+    overflow: hidden;
+}
+
+.ardesk-shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.3) 50%, transparent 60%);
+    transform: translateX(-150%) skewX(-15deg);
+    pointer-events: none;
+}
+
+.ardesk-shine:hover::after {
+    animation: ardesk-shine 0.85s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ardesk-fade-up,
+    .ardesk-blob,
+    .ardesk-ring,
+    .ardesk-shine:hover::after {
+        animation: none !important;
+    }
+
+    .ardesk-card,
+    .ardesk-card:active {
+        transition: none;
+    }
+}
