@@ -19,12 +19,19 @@ class Index extends Component
 
     public function render()
     {
+        $invoices = Invoice::query()
+            ->where('customer_id', Auth::guard('portal')->id())
+            ->get();
+
+        $openInvoices = $invoices->whereIn('status', ['pendente', 'atrasado'])->sortBy('due_date')->values();
+        $paidInvoices = $invoices->where('status', 'pago')->sortByDesc('due_date')->values();
+
         return view('livewire.portal.invoices.index', [
             'theme' => HubTheme::current(),
-            'invoices' => Invoice::query()
-                ->where('customer_id', Auth::guard('portal')->id())
-                ->orderByDesc('due_date')
-                ->get(),
+            'openInvoices' => $openInvoices,
+            'paidInvoices' => $paidInvoices,
+            'openTotal' => $openInvoices->sum('amount'),
+            'hasOverdue' => $openInvoices->contains('status', 'atrasado'),
         ]);
     }
 }

@@ -65,7 +65,10 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // Horário de Brasília: datas, "hoje", agenda e lembretes seguem a hora local
+    // (os registros antigos em UTC foram convertidos pela migração
+    // 2026_11_15_200000_convert_utc_timestamps_to_brasilia).
+    'timezone' => env('APP_TIMEZONE', 'America/Sao_Paulo'),
 
     /*
     |--------------------------------------------------------------------------

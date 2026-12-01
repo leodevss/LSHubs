@@ -59,6 +59,35 @@ class Edit extends Component
         ]);
     }
 
+    /**
+     * Override manual pra quando a verificação automática (DNS) do lojista
+     * bater estranho (cache de DNS, propagação lenta) mas o domínio já foi
+     * conferido na mão. Não mexe em Apache/certificado -- ver
+     * App\Console\Commands\ProvisionCustomDomain pra isso.
+     */
+    public function alternarVerificacaoDominio(): void
+    {
+        if (! $this->tenant->custom_domain) {
+            return;
+        }
+
+        $this->tenant->update([
+            'custom_domain_verified_at' => $this->tenant->custom_domain_verified_at ? null : now(),
+        ]);
+    }
+
+    /**
+     * Soft delete (Tenant usa SoftDeletes) -- some do painel e das listagens,
+     * mas o registro e os dados relacionados (clientes, cobranças, OS) ficam
+     * preservados no banco, dá pra restaurar se for engano.
+     */
+    public function excluir()
+    {
+        $this->tenant->delete();
+
+        return $this->redirectRoute('dev.tenants.index', navigate: true);
+    }
+
     public function render()
     {
         // customers/invoices/serviceOrders/modules are all tenant-scoped
@@ -79,6 +108,7 @@ class Edit extends Component
             'admin' => $this->tenant->users->first(),
             'monthlyPrice' => $stats['monthlyPrice'],
             'moduleLabels' => $stats['moduleLabels'],
+            'hubDevices' => \App\Support\HubVisits::summary($this->tenant),
         ]);
     }
 }

@@ -54,6 +54,9 @@ class Create extends Component
             'subdomain' => $this->subdomain,
             'plan_tier' => $this->planTier,
             'status' => 'active',
+            // Mesmo teste grátis do cadastro pelo site -- sem isso o lojista
+            // criado aqui não conseguia nem entrar no painel dele.
+            'trial_ends_at' => now()->addDays(14),
         ]);
 
         User::query()->create([

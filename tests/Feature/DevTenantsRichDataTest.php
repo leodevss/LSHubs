@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Dev\Dashboard;
+use App\Livewire\Dev\Tenants\Edit;
+use App\Livewire\Dev\Tenants\Index;
 use App\Models\Customer;
 use App\Models\Tenant;
 use App\Models\TenantModule;
@@ -41,7 +44,7 @@ class DevTenantsRichDataTest extends TestCase
         $tenant = $this->tenantWithData();
         $dev = User::factory()->dev()->create();
 
-        $html = Livewire::actingAs($dev, 'dev')->test(\App\Livewire\Dev\Dashboard::class)->html();
+        $html = Livewire::actingAs($dev, 'dev')->test(Dashboard::class)->html();
 
         $this->assertStringContainsString($tenant->name, $html);
         // 2 customers created above must be visible cross-tenant, not zeroed
@@ -54,7 +57,7 @@ class DevTenantsRichDataTest extends TestCase
         $tenant = $this->tenantWithData();
         $dev = User::factory()->dev()->create();
 
-        $html = Livewire::actingAs($dev, 'dev')->test(\App\Livewire\Dev\Tenants\Index::class)->html();
+        $html = Livewire::actingAs($dev, 'dev')->test(Index::class)->html();
 
         $this->assertStringContainsString('fernanda@salaoteste.com', $html);
         $this->assertStringContainsString('Fernanda Admin', $html);
@@ -66,11 +69,26 @@ class DevTenantsRichDataTest extends TestCase
         $tenant = $this->tenantWithData();
         $dev = User::factory()->dev()->create();
 
-        $html = Livewire::actingAs($dev, 'dev')->test(\App\Livewire\Dev\Tenants\Edit::class, ['tenant' => $tenant])->html();
+        $html = Livewire::actingAs($dev, 'dev')->test(Edit::class, ['tenant' => $tenant])->html();
 
         $this->assertStringContainsString('fernanda@salaoteste.com', $html);
-        $this->assertStringContainsString('Em trial', $html);
+        $this->assertStringContainsString('Teste grátis', $html);
         $this->assertStringContainsString('Agendamento', $html); // module label
-        $this->assertStringContainsString('R$ 89,90', $html); // base 59.90 + scheduling 30.00
+        $this->assertStringContainsString('R$ 49,90', $html); // 1 módulo -> faixa Hub Essencial
+    }
+
+    public function test_store_created_by_dev_gets_14_day_trial_and_can_use_admin(): void
+    {
+        $dev = User::factory()->dev()->create();
+
+        Livewire::actingAs($dev, 'dev')->test(\App\Livewire\Dev\Tenants\Create::class)
+            ->set('name', 'Loja Nova Dev')->set('subdomain', 'lojanovadev')->set('planTier', 'standard')
+            ->set('adminName', 'Dona Loja')->set('adminEmail', 'dona@lojanovadev.test')->set('adminPassword', 'senha-forte-123')
+            ->call('save')->assertHasNoErrors();
+
+        $tenant = \App\Models\Tenant::query()->where('subdomain', 'lojanovadev')->sole();
+        $this->assertTrue($tenant->isOnTrial());
+        $this->assertSame(14, (int) round(now()->diffInDays($tenant->trial_ends_at)));
+        $this->assertTrue($tenant->hasActiveAccess());
     }
 }

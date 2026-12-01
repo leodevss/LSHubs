@@ -56,6 +56,13 @@ return [
             'provider' => 'admin_users',
         ],
 
+        // Nivel 2.5 -- Area do Profissional (ve so a propria agenda do dia).
+        // Scoped to the resolved tenant, same as 'admin'.
+        'professional' => [
+            'driver' => 'session',
+            'provider' => 'professional_users',
+        ],
+
         // Nivel 3 -- Area do Cliente Final. CPF-only, scoped to the resolved tenant.
         'portal' => [
             'driver' => 'session',
@@ -100,6 +107,11 @@ return [
             'model' => User::class,
         ],
 
+        'professional_users' => [
+            'driver' => 'professional-scoped',
+            'model' => User::class,
+        ],
+
         'customers' => [
             'driver' => 'eloquent',
             'model' => Customer::class,
@@ -133,6 +145,27 @@ return [
     'passwords' => [
         'users' => [
             'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        'admin_users' => [
+            'provider' => 'admin_users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        'dev_users' => [
+            'provider' => 'dev_users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        'professional_users' => [
+            'provider' => 'professional_users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,

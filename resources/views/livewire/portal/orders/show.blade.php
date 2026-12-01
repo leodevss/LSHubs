@@ -73,7 +73,7 @@
                 <div class="text-xs opacity-70">{{ $order->scheduled_slot_starts_at->translatedFormat('d/m \à\s H:i') }}</div>
             @endif
             <div class="text-xs opacity-70 mt-1">
-                {{ $order->delivery_address_line }}, {{ $order->delivery_address_number }} &middot; {{ $order->delivery_address_neighborhood }}<br>
+                {{ $order->delivery_address_line }}, {{ $order->delivery_address_number }}@if($order->delivery_complement) ({{ $order->delivery_complement }})@endif &middot; {{ $order->delivery_address_neighborhood }}<br>
                 {{ $order->delivery_address_city }}/{{ $order->delivery_address_state }} &middot; {{ $order->delivery_address_zip }}
             </div>
         @else

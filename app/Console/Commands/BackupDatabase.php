@@ -25,6 +25,54 @@ class BackupDatabase extends Command
         $this->backupDatabase($backupDir, $stamp);
         $this->backupUploadedFiles($backupDir, $stamp);
         $this->pruneOldBackups($backupDir);
+        $this->sendOffsite($backupDir);
+    }
+
+    /**
+     * Cópia fora do servidor: se o servidor for perdido, os backups locais vão
+     * junto. Manda os arquivos de hoje pro Google Drive (criptografados pelo
+     * rclone crypt -- têm dados de clientes) e apaga lá os mais antigos que a
+     * retenção. Falhou: avisa a equipe por e-mail, sem derrubar o backup local.
+     */
+    private function sendOffsite(string $backupDir): void
+    {
+        $config = (string) config('ardesk.backup_offsite.rclone_config');
+        $remote = (string) config('ardesk.backup_offsite.remote');
+
+        if (app()->runningUnitTests() || $config === '' || ! is_readable($config)) {
+            $this->info('Cópia fora do servidor: não configurada, ficou só o backup local.');
+
+            return;
+        }
+
+        $copy = Process::timeout(900)->run(['rclone', 'copy', $backupDir, $remote, '--config', $config, '--max-age', '26h', '--transfers', '2']);
+
+        if ($copy->failed()) {
+            $this->alertOffsiteFailure(trim($copy->errorOutput()) ?: trim($copy->output()));
+
+            return;
+        }
+
+        $days = (int) config('ardesk.backup_offsite.retention_days', 30);
+        Process::timeout(300)->run(['rclone', 'delete', $remote, '--config', $config, '--min-age', $days.'d']);
+
+        $this->info('Cópia enviada pro Google Drive (criptografada).');
+    }
+
+    private function alertOffsiteFailure(string $error): void
+    {
+        $message = 'O backup diário foi salvo no servidor, mas a cópia pro Google Drive falhou.'."\n\n".mb_substr($error, 0, 1500)
+            ."\n\nSe o erro falar de token/autorização, o acesso ao Drive precisa ser renovado.";
+        $this->error('Falha ao enviar backup pro Drive: '.mb_substr($error, 0, 300));
+        report(new \RuntimeException('Backup offsite falhou: '.mb_substr($error, 0, 300)));
+
+        try {
+            if ($to = \App\Support\SupportReporter::recipients()) {
+                \Illuminate\Support\Facades\Mail::raw($message, fn ($m) => $m->to($to)->subject('LSHubs: backup no Google Drive falhou'));
+            }
+        } catch (\Throwable) {
+            // Sem e-mail não tem o que fazer além do log acima.
+        }
     }
 
     /**

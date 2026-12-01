@@ -1,92 +1,160 @@
+@php
+    $input = 'w-full rounded-xl bg-neutral-50 ring-1 ring-neutral-200 border-0 focus:bg-white focus:ring-2 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-[16px] sm:text-sm transition';
+    $label = 'block text-[13px] font-semibold text-neutral-800 mb-1.5';
+    $hint = 'text-xs text-neutral-400 mt-1.5';
+    $card = 'rounded-2xl bg-white ring-1 ring-neutral-200';
+@endphp
 <div>
-    <div class="mb-6">
-        <h1 class="text-2xl font-semibold tracking-tight">Asaas</h1>
-        <p class="text-sm text-slate-500 mt-1">Conecta suas cobranças com o Asaas: boleto/PIX de verdade e baixa automática quando o cliente pagar.</p>
-    </div>
+    @include('livewire.admin.settings._tabs')
 
-    <div class="max-w-lg space-y-4">
-        <form wire:submit="save" class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur p-5 space-y-4">
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Ambiente</label>
-                <select wire:model="environment" class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 px-3.5 py-2.5 text-sm">
-                    <option value="sandbox">Sandbox (teste, sem dinheiro real)</option>
-                    <option value="production">Produção (cobranças reais)</option>
-                </select>
-                <p class="text-xs text-slate-600 mt-1.5">Comece no sandbox. Só mude pra produção depois de testar tudo e ter os documentos aprovados no Asaas.</p>
-            </div>
+    @include('livewire.admin.settings._header', [
+        'icon' => 'coin',
+        'title' => 'Asaas',
+        'subtitle' => 'PIX e boleto de verdade, com baixa automática quando o cliente paga.',
+        'status' => $hasExistingKey ? [$savedEnvironment === 'production' ? 'Conectado · produção' : 'Conectado · modo teste', 'ok'] : ['Falta conectar', 'warn'],
+    ])
 
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Chave de API (access token)</label>
-                <input type="password" wire:model="apiKey"
-                       placeholder="{{ $hasExistingKey ? '•••••••••••••••• (já configurada — cole uma nova pra trocar)' : 'Cole a chave aqui (começa com $aact_)' }}"
-                       class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition font-mono">
-                @error('apiKey') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-                <p class="text-xs text-slate-600 mt-1.5">Encontrada em: no Asaas, vá em Integrações → Chaves de API.</p>
-            </div>
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div class="min-w-0 space-y-4">
+            <form wire:submit="save" class="space-y-4">
+                {{-- Conexão --}}
+                <section class="{{ $card }}">
+                    <div class="border-b border-neutral-100 px-5 py-4">
+                        <h2 class="text-[15px] font-semibold">Conexão com a sua conta</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">A chave fica guardada com segurança e nunca volta pra tela.</p>
+                    </div>
+                    <div class="space-y-5 p-5">
+                        <div>
+                            <span class="{{ $label }}">Ambiente</span>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <label @class(['flex cursor-pointer items-start gap-3 rounded-xl p-3.5 ring-1 transition', 'bg-sky-50/60 ring-sky-300' => $environment === 'sandbox', 'ring-neutral-200 hover:ring-neutral-300' => $environment !== 'sandbox'])>
+                                    <input type="radio" wire:model.live="environment" value="sandbox" class="mt-0.5 shrink-0">
+                                    <span>
+                                        <span class="block text-sm font-semibold">Modo teste</span>
+                                        <span class="block text-xs text-slate-500">Sandbox, sem dinheiro real. Bom pra começar.</span>
+                                    </span>
+                                </label>
+                                <label @class(['flex cursor-pointer items-start gap-3 rounded-xl p-3.5 ring-1 transition', 'bg-emerald-50/60 ring-emerald-300' => $environment === 'production', 'ring-neutral-200 hover:ring-neutral-300' => $environment !== 'production'])>
+                                    <input type="radio" wire:model.live="environment" value="production" class="mt-0.5 shrink-0">
+                                    <span>
+                                        <span class="block text-sm font-semibold">Produção</span>
+                                        <span class="block text-xs text-slate-500">Cobranças reais, o dinheiro cai na sua conta.</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
 
-            <div class="pt-1 border-t border-white/5">
-                <h2 class="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-3 mb-3">Juros e multa por atraso</h2>
-                <p class="text-xs text-slate-600 mb-3">Deixe em branco pra não cobrar nada extra quando o cliente atrasar.</p>
-                <div class="grid grid-cols-2 gap-3">
+                        <div x-data="{ show: false }">
+                            <label class="{{ $label }}">Chave de API</label>
+                            @if ($hasExistingKey)
+                                <div class="mb-2 flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" /></svg>
+                                    Chave salva. Só cole uma nova se quiser trocar.
+                                </div>
+                            @endif
+                            <div class="relative">
+                                <input :type="show ? 'text' : 'password'" wire:model="apiKey" autocomplete="off"
+                                       placeholder="{{ $hasExistingKey ? 'Cole uma nova chave pra trocar' : 'Cole a chave aqui (começa com $aact_)' }}"
+                                       class="{{ $input }} pr-20 font-mono">
+                                <button type="button" @click="show = ! show" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-neutral-100" x-text="show ? 'Ocultar' : 'Mostrar'"></button>
+                            </div>
+                            @error('apiKey') <p class="text-xs text-red-600 mt-1.5">{{ $message }}</p> @enderror
+                            <p class="{{ $hint }}">No Asaas: <b class="font-semibold text-neutral-500">Integrações → Chaves de API</b>.</p>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- Juros e multa --}}
+                <section class="{{ $card }}">
+                    <div class="border-b border-neutral-100 px-5 py-4">
+                        <h2 class="text-[15px] font-semibold">Juros e multa por atraso</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Deixe em branco pra não cobrar nada a mais quando o cliente atrasar.</p>
+                    </div>
+                    <div class="grid gap-4 p-5 sm:grid-cols-2">
+                        <div>
+                            <label class="{{ $label }}">Multa</label>
+                            <div class="relative">
+                                <input type="text" inputmode="decimal" wire:model="lateFinePercentage" placeholder="2,00" class="{{ $input }} pr-9">
+                                <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">%</span>
+                            </div>
+                            @error('lateFinePercentage') <p class="text-xs text-red-600 mt-1.5">{{ $message }}</p> @enderror
+                            <p class="{{ $hint }}">Cobrada uma vez. O limite legal é 2%.</p>
+                        </div>
+                        <div>
+                            <label class="{{ $label }}">Juros ao mês</label>
+                            <div class="relative">
+                                <input type="text" inputmode="decimal" wire:model="lateInterestPercentage" placeholder="1,00" class="{{ $input }} pr-9">
+                                <span class="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">%</span>
+                            </div>
+                            @error('lateInterestPercentage') <p class="text-xs text-red-600 mt-1.5">{{ $message }}</p> @enderror
+                            <p class="{{ $hint }}">Proporcional aos dias de atraso.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 rounded-b-2xl border-t border-neutral-100 bg-neutral-50/70 px-5 py-3.5">
+                        <button type="submit" wire:loading.attr="disabled" wire:target="save" class="rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50" style="background-color: #0d7a5f;">
+                            <span wire:loading.remove wire:target="save">Salvar</span>
+                            <span wire:loading wire:target="save">Salvando...</span>
+                        </button>
+                        <button type="button" wire:click="testConnection" wire:loading.attr="disabled" wire:target="testConnection" class="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 ring-1 ring-neutral-200 transition hover:ring-neutral-300">
+                            <span wire:loading.remove wire:target="testConnection">Testar conexão</span>
+                            <span wire:loading wire:target="testConnection">Testando...</span>
+                        </button>
+                        <span x-data="{ shown: false }" x-on:asaas-saved.window="shown = true; setTimeout(() => shown = false, 2000)" x-show="shown" x-cloak x-transition class="text-sm font-medium text-emerald-700">Salvo!</span>
+                    </div>
+                    @if ($connectionResult)
+                        <div @class(['flex items-start gap-2 rounded-b-2xl border-t px-5 py-3 text-sm', 'border-emerald-100 bg-emerald-50 text-emerald-800' => $connectionOk, 'border-red-100 bg-red-50 text-red-700' => ! $connectionOk])>
+                            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ $connectionOk ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
+                            {{ $connectionResult }}
+                        </div>
+                    @endif
+                </section>
+            </form>
+
+            {{-- Webhook --}}
+            <section class="{{ $card }}" x-data="{ copied: null, copy(v, k) { navigator.clipboard.writeText(v); this.copied = k; setTimeout(() => this.copied = null, 1500); } }">
+                <div class="border-b border-neutral-100 px-5 py-4">
+                    <h2 class="text-[15px] font-semibold">Baixa automática</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Cadastre no Asaas em <b class="font-semibold">Integrações → Webhooks</b> e a cobrança vira "paga" sozinha quando o cliente pagar.</p>
+                </div>
+                <div class="space-y-4 p-5">
                     <div>
-                        <label class="text-sm text-slate-400 block mb-1.5">Multa (%)</label>
-                        <input type="text" wire:model="lateFinePercentage" placeholder="2.00"
-                               class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                        @error('lateFinePercentage') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-                        <p class="text-xs text-slate-600 mt-1.5">Única vez, limite legal 2%.</p>
+                        <span class="{{ $label }}">URL do webhook</span>
+                        <div class="flex gap-2">
+                            <input type="text" readonly value="{{ $webhookUrl }}" onclick="this.select()" class="{{ $input }} min-w-0 font-mono text-xs sm:text-xs">
+                            <button type="button" @click="copy(@js($webhookUrl), 'url')" class="shrink-0 rounded-xl px-3.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50" x-text="copied === 'url' ? 'Copiado!' : 'Copiar'"></button>
+                        </div>
                     </div>
                     <div>
-                        <label class="text-sm text-slate-400 block mb-1.5">Juros ao mês (%)</label>
-                        <input type="text" wire:model="lateInterestPercentage" placeholder="1.00"
-                               class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                        @error('lateInterestPercentage') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-                        <p class="text-xs text-slate-600 mt-1.5">Proporcional aos dias de atraso.</p>
+                        <span class="{{ $label }}">Token de autenticação</span>
+                        @if ($webhookToken)
+                            <div class="flex gap-2">
+                                <input type="text" readonly value="{{ $webhookToken }}" onclick="this.select()" class="{{ $input }} min-w-0 font-mono text-xs sm:text-xs">
+                                <button type="button" @click="copy(@js($webhookToken), 'token')" class="shrink-0 rounded-xl px-3.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50" x-text="copied === 'token' ? 'Copiado!' : 'Copiar'"></button>
+                            </div>
+                        @else
+                            <p class="rounded-xl bg-neutral-50 px-3.5 py-2.5 text-xs text-slate-500 ring-1 ring-neutral-200">É gerado sozinho quando você salvar a conexão acima.</p>
+                        @endif
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" wire:click="generateWebhookToken" wire:confirm="Gerar um novo token? Você vai precisar atualizar no Asaas também."
+                                class="text-xs font-semibold text-amber-700 hover:text-amber-900">Gerar novo token</button>
+                        <span x-data="{ shown: false }" x-on:webhook-token-generated.window="shown = true; setTimeout(() => shown = false, 2000)" x-show="shown" x-cloak class="text-xs text-emerald-700">Gerado!</span>
                     </div>
                 </div>
-            </div>
-
-            <div class="flex items-center gap-3 pt-1">
-                <button type="submit" class="rounded-xl bg-slate-100 text-slate-950 font-medium px-5 py-2.5 text-sm hover:bg-white transition">
-                    Salvar
-                </button>
-                <span x-data="{ shown: false }" x-on:asaas-saved.window="shown = true; setTimeout(() => shown = false, 2000)" x-show="shown" x-cloak class="text-sm text-emerald-400">Salvo!</span>
-            </div>
-        </form>
-
-        <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur p-5">
-            <h2 class="text-sm font-semibold mb-3">Testar conexão</h2>
-            <button type="button" wire:click="testConnection" class="rounded-xl ring-1 ring-white/15 px-4 py-2 text-sm hover:bg-white/5 transition">
-                Testar agora
-            </button>
-            @if ($connectionResult)
-                <p @class([
-                    'text-sm mt-3' => true,
-                    'text-emerald-400' => $connectionOk,
-                    'text-red-400' => ! $connectionOk,
-                ])>{{ $connectionResult }}</p>
-            @endif
+            </section>
         </div>
 
-        <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur p-5">
-            <h2 class="text-sm font-semibold mb-1">Webhook (baixa automática)</h2>
-            <p class="text-xs text-slate-500 mb-3">Cadastre isso no Asaas em Integrações → Webhooks, pra cobrança marcar como paga sozinha quando o cliente pagar.</p>
-
-            <label class="text-xs text-slate-400 block mb-1">URL do webhook</label>
-            <input type="text" readonly value="{{ $webhookUrl }}" onclick="this.select()"
-                   class="w-full rounded-lg bg-black/20 ring-1 ring-white/10 px-2.5 py-1.5 text-xs font-mono mb-3">
-
-            <label class="text-xs text-slate-400 block mb-1">Token de autenticação</label>
-            @if ($webhookToken)
-                <input type="text" readonly value="{{ $webhookToken }}" onclick="this.select()"
-                       class="w-full rounded-lg bg-black/20 ring-1 ring-white/10 px-2.5 py-1.5 text-xs font-mono mb-2">
-            @else
-                <p class="text-xs text-slate-600 mb-2">Gerado automaticamente ao salvar a configuração acima.</p>
-            @endif
-            <button type="button" wire:click="generateWebhookToken" wire:confirm="Gerar um novo token? Você vai precisar atualizar no Asaas também."
-                    class="text-xs text-amber-400 hover:text-amber-300 transition">
-                Gerar novo token
-            </button>
-            <span x-data="{ shown: false }" x-on:webhook-token-generated.window="shown = true; setTimeout(() => shown = false, 2000)" x-show="shown" x-cloak class="text-xs text-emerald-400 ml-2">Gerado!</span>
-        </div>
+        <aside class="space-y-4">
+            @include('livewire.admin.settings._tip', ['title' => 'Como conectar', 'items' => [
+                'Crie sua conta grátis em <b>asaas.com</b> e envie os documentos.',
+                'Em <b>Integrações → Chaves de API</b>, gere a chave e cole aqui.',
+                'Salve e toque em <b>Testar conexão</b>.',
+                'Cadastre o webhook ao lado pra baixa automática.',
+            ]])
+            @include('livewire.admin.settings._tip', ['title' => 'Bom saber', 'items' => [
+                'Comece no <b>modo teste</b> e só mude pra produção depois de testar uma cobrança.',
+                'Chave de teste e de produção são diferentes: troque a chave junto com o ambiente.',
+            ]])
+        </aside>
     </div>
 </div>

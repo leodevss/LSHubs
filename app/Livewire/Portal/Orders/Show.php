@@ -16,7 +16,9 @@ class Show extends Component
 
     public function mount(Order $order): void
     {
-        abort_unless(TenantContext::current()->hasModule('catalog'), 404);
+        $tenant = TenantContext::current();
+
+        abort_unless($tenant->hasModule('catalog') && $tenant->catalog_show_prices, 404);
 
         // The TenantScope global scope already keeps this route-model-bound
         // lookup within the current tenant; this additionally confirms the

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
-#[Layout('layouts.dev')]
+#[Layout('layouts.auth', ['variant' => 'dev', 'title' => 'Entrar'])]
 class Login extends Component
 {
     public string $email = '';

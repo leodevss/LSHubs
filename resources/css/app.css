@@ -8,6 +8,13 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+/* Without this, every x-cloak element (confirmation toasts, modals, the Hub
+   Digital settings preview, etc.) flashes visible for a moment on load,
+   before Alpine boots and its own x-cloak handling kicks in. */
+[x-cloak] {
+    display: none !important;
+}
+
 /* Hub Digital: ambient motion + entrance/hover micro-interactions. Kept as
    plain CSS (rather than Alpine/JS) since it's purely decorative and needs
    no state -- cheaper to run and easier to disable for reduced motion. */

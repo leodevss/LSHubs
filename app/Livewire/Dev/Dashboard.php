@@ -39,6 +39,18 @@ class Dashboard extends Component
             'mrr' => $paying->sum(fn (Tenant $tenant) => $tenant->monthlyPrice()),
             'totalCustomers' => $totalCustomers,
             'recentTenants' => Tenant::query()->latest()->take(6)->get(),
+            // Testes grátis acabando nos próximos 7 dias -- quem vale um contato agora.
+            'endingTrials' => Tenant::query()
+                ->whereNotNull('trial_ends_at')->whereBetween('trial_ends_at', [$now, $now->copy()->addDays(7)])
+                ->where(fn ($q) => $q->whereNull('subscription_active_until')->orWhere('subscription_active_until', '<=', $now))
+                ->where('lifetime_access', false)
+                ->orderBy('trial_ends_at')->take(6)->get(),
+            'newThisMonth' => Tenant::query()->where('created_at', '>=', $now->copy()->startOfMonth())->count(),
+            'fila' => \App\Models\Prospect::filaDoDiaCount(),
+            'problemas' => \App\Models\SupportReport::openCount(),
+            'hubDevices' => \App\Support\HubVisits::summary(),
+            'prospectsTotal' => \App\Models\Prospect::query()->count(),
+            'prospectsHot' => \App\Models\Prospect::query()->where('temperatura', 'quente')->whereNotIn('status', ['fechado', 'recusou'])->count(),
         ]);
     }
 }

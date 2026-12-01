@@ -110,6 +110,7 @@ class Edit extends Component
 
         return view('livewire.admin.asaas-settings.edit', [
             'webhookUrl' => $tenant->publicUrl('webhooks.asaas'),
+            'savedEnvironment' => $tenant->asaas_environment ?? 'sandbox',
         ]);
     }
 }

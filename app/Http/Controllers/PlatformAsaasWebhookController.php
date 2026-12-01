@@ -28,16 +28,20 @@ class PlatformAsaasWebhookController extends Controller
         }
 
         $event = $request->input('event');
-        $tenantId = $request->input('payment.externalReference');
+        // "12" = mensal (30 dias); "12:anual" = anual (365 dias).
+        [$tenantId, $cycle] = array_pad(explode(':', (string) $request->input('payment.externalReference'), 2), 2, 'mensal');
+        $days = $cycle === 'anual' ? 365 : 30;
 
-        if (in_array($event, self::PAID_EVENTS, true) && $tenantId) {
-            TenantContext::runWithoutTenant(function () use ($tenantId) {
-                $tenant = Tenant::find($tenantId);
+        if (in_array($event, self::PAID_EVENTS, true) && ctype_digit($tenantId)) {
+            TenantContext::runWithoutTenant(function () use ($tenantId, $days) {
+                $tenant = Tenant::find((int) $tenantId);
                 $tenant?->update([
                     // Stacks on top of whatever's left, so paying a few days
                     // early doesn't shorten the next cycle.
-                    'subscription_active_until' => now()->max($tenant->subscription_active_until ?? now())->addDays(30),
+                    'subscription_active_until' => now()->max($tenant->subscription_active_until ?? now())->addDays($days),
                 ]);
+
+                $tenant?->grantReferralRewardIfEligible();
             });
         }
 

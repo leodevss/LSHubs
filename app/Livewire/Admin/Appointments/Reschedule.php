@@ -2,10 +2,10 @@
 
 namespace App\Livewire\Admin\Appointments;
 
+use App\Jobs\SendWhatsAppMessage;
 use App\Models\Appointment;
 use App\Support\AppointmentSlotFinder;
 use App\Support\TenantContext;
-use App\Support\WhatsAppNotifier;
 use Carbon\Carbon;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -32,7 +32,7 @@ class Reschedule extends Component
         $this->selectedDate = $date;
     }
 
-    public function confirmReschedule(string $newStartsAt, WhatsAppNotifier $notifier): void
+    public function confirmReschedule(string $newStartsAt): void
     {
         $service = $this->appointment->service;
         $professional = $this->appointment->professional;
@@ -60,18 +60,16 @@ class Reschedule extends Component
 
         if ($customer?->phone) {
             $tenant = TenantContext::current();
-            $link = $tenant->publicUrl('portal.scheduling.index');
 
-            $message = sprintf(
-                "Olá, %s! Desculpa, tivemos um imprevisto e precisamos remarcar seu horário%s. Ficou pro dia %s às %s, pode ser? Confirma esse dia e horário pra gente? Se esse horário não for bom pra você, é só acessar %s e escolher outro que funcione melhor. Desculpa o transtorno, e obrigado por ser nosso cliente!",
-                explode(' ', $customer->name)[0],
-                $service ? " de {$service->name}" : '',
-                $start->format('d/m'),
-                $start->format('H:i'),
-                $link,
-            );
+            $message = $tenant->renderAppointmentRescheduleMessage([
+                'nome' => explode(' ', $customer->name)[0],
+                'servico' => $service?->name ?? 'atendimento',
+                'data' => $start->format('d/m'),
+                'hora' => $start->format('H:i'),
+                'link' => $tenant->publicUrl('portal.scheduling.index'),
+            ]);
 
-            $notifier->send($tenant, $customer->phone, $message);
+            SendWhatsAppMessage::dispatch($tenant, $customer->phone, $message);
         }
 
         $this->rescheduledLabel = $start->translatedFormat('d/m').' às '.$start->format('H:i');

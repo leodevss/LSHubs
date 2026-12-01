@@ -47,5 +47,9 @@ class AppServiceProvider extends ServiceProvider
         Auth::provider('admin-scoped', function ($app, array $config) {
             return new ScopedEloquentUserProvider($app['hash'], $config['model'], 'admin');
         });
+
+        Auth::provider('professional-scoped', function ($app, array $config) {
+            return new ScopedEloquentUserProvider($app['hash'], $config['model'], 'professional');
+        });
     }
 }

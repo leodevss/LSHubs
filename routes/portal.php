@@ -10,6 +10,7 @@ use App\Livewire\Portal\Invoices\Index as InvoicesIndex;
 use App\Livewire\Portal\Invoices\Show as InvoicesShow;
 use App\Livewire\Portal\Orders\Index as OrdersIndex;
 use App\Livewire\Portal\Orders\Show as OrdersShow;
+use App\Livewire\Portal\Portfolio\Index as PortfolioIndex;
 use App\Livewire\Portal\Profile\Edit as ProfileEdit;
 use App\Livewire\Portal\Scheduling\Index as SchedulingIndex;
 use App\Livewire\Portal\ServiceOrders\Index as ServiceOrdersIndex;
@@ -30,11 +31,17 @@ Route::get('/', Hub::class)->name('portal.hub');
 // Scheduling\Index only asks for CPF (and creates the account inline if
 // needed) at the moment they actually pick a slot to confirm.
 Route::get('/agendamento', SchedulingIndex::class)->name('portal.scheduling.index');
+// Link do lembrete da véspera (assinado, sem login): confirmar presença ou remarcar.
+Route::get('/horario/{appointment}/{token}', \App\Livewire\Portal\AppointmentRespond::class)->name('portal.appointment.respond');
 
 // Same rationale as scheduling above: browsing the catalog and building a
 // cart is free; Catalog\Index only asks who you are at the moment you
 // actually finalize the order.
 Route::get('/catalogo', CatalogIndex::class)->name('portal.catalog.index');
+
+// Public, no auth -- a portfolio only exists to be shown off to whoever
+// clicks the Hub button, same as the catalog/scheduling browsing above.
+Route::get('/portfolio', PortfolioIndex::class)->name('portal.portfolio.index');
 
 // Asaas posts here directly (no browser, no CSRF token) -- excluded from
 // CSRF verification in bootstrap/app.php. Its own asaas-access-token header

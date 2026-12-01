@@ -8,14 +8,19 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Restricts a guard's user lookups to a fixed `type` column value (and, for
- * the 'admin' type, to the currently resolved tenant). This makes guard
- * isolation self-enforcing at the query layer: a `dev` guard cannot
- * authenticate a row with type=admin even if email/password match, and an
- * Admin's credentials only resolve on their own tenant's host.
+ * the 'admin'/'professional' types, to the currently resolved tenant). This
+ * makes guard isolation self-enforcing at the query layer: a `dev` guard
+ * cannot authenticate a row with type=admin even if email/password match,
+ * and an Admin's or Professional's credentials only resolve on their own
+ * tenant's host.
  */
 class ScopedEloquentUserProvider extends EloquentUserProvider
 {
-    public function __construct($hasher, $model, protected string $type) {
+    /** Types scoped to the tenant resolved for the current host, not just their own `type`. */
+    private const TENANT_SCOPED_TYPES = ['admin', 'professional'];
+
+    public function __construct($hasher, $model, protected string $type)
+    {
         parent::__construct($hasher, $model);
     }
 
@@ -23,7 +28,7 @@ class ScopedEloquentUserProvider extends EloquentUserProvider
     {
         $query = parent::newModelQuery($model)->where('type', $this->type);
 
-        if ($this->type === 'admin' && $tenant = TenantContext::current()) {
+        if (in_array($this->type, self::TENANT_SCOPED_TYPES, true) && $tenant = TenantContext::current()) {
             $query->where('tenant_id', $tenant->id);
         }
 

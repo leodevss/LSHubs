@@ -5,10 +5,9 @@ namespace App\Livewire\Admin;
 use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Invoice;
-use App\Models\Professional;
-use App\Models\Service;
 use App\Models\ServiceOrder;
 use App\Support\EvolutionApiClient;
+use App\Support\SetupProgress;
 use App\Support\TenantContext;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -18,77 +17,13 @@ class Dashboard extends Component
 {
     public function hideChecklist(): void
     {
-        session(['onboarding_checklist_hidden' => true]);
+        // Vale pra sempre (antes era só na sessão e voltava a cada login).
+        TenantContext::current()->update(['onboarding_dismissed_at' => now()]);
     }
 
-    /**
-     * @return array<int, array{key: string, label: string, description: string, done: bool, route: string}>
-     */
     private function checklist(EvolutionApiClient $whatsapp): array
     {
-        $tenant = TenantContext::current();
-        $customersCount = Customer::query()->count();
-
-        $steps = [
-            [
-                'key' => 'hub',
-                'label' => 'Personalize seu Hub Digital',
-                'description' => 'Logo, cores e o link que você vai compartilhar com os clientes.',
-                'done' => filled($tenant->logo_path) || filled($tenant->whatsapp_sender_number),
-                'route' => 'admin.hub-settings.edit',
-            ],
-            [
-                'key' => 'modules',
-                'label' => 'Escolha o que aparece pro cliente',
-                'description' => 'Cobranças, serviços, contrato, agendamento -- ative só o que faz sentido pro seu negócio.',
-                'done' => $tenant->modules->isNotEmpty(),
-                'route' => 'admin.modules.edit',
-            ],
-            [
-                'key' => 'whatsapp',
-                'label' => 'Conecte seu WhatsApp',
-                'description' => 'Pra mandar lembretes de cobrança e (se ativado) de agendamento.',
-                'done' => ($whatsapp->status($tenant)['state'] ?? null) === 'open',
-                'route' => 'admin.whatsapp.edit',
-            ],
-        ];
-
-        if ($tenant->hasModule('invoicing')) {
-            $steps[] = [
-                'key' => 'asaas',
-                'label' => 'Configure o Asaas',
-                'description' => 'Pra gerar cobranças automáticas e receber pagamentos dos seus clientes.',
-                'done' => $tenant->hasAsaasConfigured(),
-                'route' => 'admin.asaas.edit',
-            ];
-        }
-
-        if ($tenant->hasModule('scheduling')) {
-            $steps[] = [
-                'key' => 'services',
-                'label' => 'Cadastre seus serviços',
-                'description' => 'O que o cliente escolhe antes de marcar um horário (ex: corte, coloração).',
-                'done' => Service::query()->exists(),
-                'route' => 'admin.services.index',
-            ];
-            $steps[] = [
-                'key' => 'professionals',
-                'label' => 'Cadastre seus profissionais e horários',
-                'description' => 'Cada um com sua própria agenda de atendimento.',
-                'done' => Professional::query()->exists(),
-                'route' => 'admin.professionals.index',
-            ];
-        }
-
-        $steps[] = [
-            'key' => 'customer',
-            'label' => 'Cadastre seu primeiro cliente',
-            'description' => 'Sem isso, ninguém consegue entrar na área do cliente ainda.',
-            'done' => $customersCount > 0,
-            'route' => 'admin.customers.create',
-        ];
-
-        return $steps;
+        return SetupProgress::steps(TenantContext::current(), $whatsapp);
     }
 
     public function render(EvolutionApiClient $whatsapp)
@@ -96,8 +31,17 @@ class Dashboard extends Component
         $tenant = TenantContext::current();
         $checklist = $this->checklist($whatsapp);
         $checklistDone = collect($checklist)->every(fn (array $step) => $step['done']);
+        $hubUrl = $tenant->publicUrl('portal.hub');
 
         return view('livewire.admin.dashboard', [
+            'hubUrl' => $hubUrl,
+            // Third-party QR image service, embedded client-side only -- the
+            // only data it sees is the hub URL, which is already meant to be
+            // shared publicly. Avoids pulling in a QR-generation dependency
+            // for what's a print-it-occasionally nicety.
+            'hubQrCodeUrl' => 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data='.urlencode($hubUrl),
+            'hubVisitsCount' => $tenant->hub_visits_count,
+            'hubDevices' => \App\Support\HubVisits::summary($tenant),
             'customersCount' => Customer::query()->count(),
             'openServiceOrders' => $tenant->hasModule('service_orders')
                 ? ServiceOrder::query()->whereIn('status', ['aberta', 'em_andamento'])->count()
@@ -109,7 +53,25 @@ class Dashboard extends Component
                 ? Appointment::query()->where('status', 'confirmed')->whereDate('starts_at', today())->count()
                 : null,
             'checklist' => $checklist,
-            'showChecklist' => ! $checklistDone && ! session('onboarding_checklist_hidden'),
+            'showChecklist' => ! $checklistDone && ! $tenant->onboarding_dismissed_at,
+            'adminFirstName' => (string) strtok(trim((string) auth('admin')->user()?->name), ' '),
+            'greeting' => match (true) {
+                now()->hour < 12 => 'Bom dia', now()->hour < 18 => 'Boa tarde', default => 'Boa noite'
+            },
+            'leoSuggestions' => array_values(array_filter([
+                $tenant->hasModule('invoicing') ? 'Quem está devendo?' : null,
+                $tenant->hasModule('invoicing') ? 'Como estão as finanças do mês?' : null,
+                $tenant->hasModule('scheduling') ? 'Como está minha agenda hoje?' : null,
+                $tenant->hasModule('catalog') ? 'Tem pedido pendente?' : null,
+                'Me dá um resumo do negócio',
+                'Cadastrar um cliente',
+            ])),
+            'receivedThisMonth' => $tenant->hasModule('invoicing')
+                ? (float) Invoice::query()->where('status', 'pago')->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount')
+                : null,
+            'overdueAmount' => $tenant->hasModule('invoicing')
+                ? (float) Invoice::query()->whereIn('status', ['pendente', 'atrasado'])->whereDate('due_date', '<', today())->sum('amount')
+                : null,
         ]);
     }
 }

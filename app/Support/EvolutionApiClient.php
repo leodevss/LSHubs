@@ -78,9 +78,12 @@ class EvolutionApiClient
             return false;
         }
 
+        // Sem prévia de link: a mensagem chega como texto de conversa, não
+        // como um cartão com a foto/capa do Hub da loja.
         $response = $this->http()->post('/message/sendText/'.self::instanceNameFor($tenant), [
             'number' => $resolved,
             'text' => $text,
+            'linkPreview' => false,
         ]);
 
         return $response->successful();

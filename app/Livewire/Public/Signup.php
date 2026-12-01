@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Public;
 
-use App\Models\HubLink;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -14,13 +13,18 @@ use Livewire\Component;
 class Signup extends Component
 {
     /**
-     * 1 = empresa/subdomínio, 2 = tipo de negócio, 3 = módulos, 4 = acesso.
+     * 1 = empresa/subdomínio, 2 = plano (simples/completo), 3 = tipo de
+     * negócio (só no plano completo), 4 = módulos (só no plano completo),
+     * 5 = acesso. Quem escolhe o plano simples pula direto do 2 pro 5.
      */
     public int $step = 1;
 
     public string $name = '';
 
     public string $subdomain = '';
+
+    /** 'simple' = só Hub com links, 'full' = módulos (agendamento/catálogo/etc). */
+    public ?string $planTier = null;
 
     public ?string $businessVertical = null;
 
@@ -35,6 +39,31 @@ class Signup extends Component
     /** @var array<int, string> */
     public array $selectedModules = [];
 
+    public string $referralCode = '';
+
+    /** Name to show as "indicado por {name}" once a valid code is typed/pre-filled -- null means no match. */
+    public ?string $referrerName = null;
+
+    public function mount(): void
+    {
+        $this->referralCode = strtoupper((string) request()->query('ref', ''));
+        $this->lookupReferrer();
+    }
+
+    public function updatedReferralCode(): void
+    {
+        $this->lookupReferrer();
+    }
+
+    private function lookupReferrer(): void
+    {
+        $code = strtoupper(trim($this->referralCode));
+
+        $this->referrerName = $code === ''
+            ? null
+            : Tenant::where('referral_code', $code)->value('name');
+    }
+
     public function moduleCatalog(): array
     {
         return config('modules.catalog');
@@ -47,12 +76,26 @@ class Signup extends Component
 
     public function totalPrice(): float
     {
-        $catalog = $this->moduleCatalog();
+        return Tenant::priceFor($this->selectedModules);
+    }
 
-        $modulesTotal = collect($this->selectedModules)
-            ->sum(fn (string $key) => (float) ($catalog[$key]['price'] ?? 0));
+    /**
+     * Indicador de passos no topo -- some pra 3 passos assim que o visitante
+     * escolhe o plano simples, já que ele pula direto pro passo de acesso.
+     *
+     * @return array<int, string>
+     */
+    public function stepList(): array
+    {
+        if ($this->planTier === 'simple') {
+            return [1 => 'Empresa', 2 => 'Plano', 5 => 'Acesso'];
+        }
 
-        return (float) config('modules.base_price') + $modulesTotal;
+        if ($this->planTier === 'essential') {
+            return [1 => 'Empresa', 2 => 'Plano', 4 => 'Módulo', 5 => 'Acesso'];
+        }
+
+        return [1 => 'Empresa', 2 => 'Plano', 3 => 'Negócio', 4 => 'Módulos', 5 => 'Acesso'];
     }
 
     public function updatedName(): void
@@ -73,7 +116,8 @@ class Signup extends Component
                 'required', 'string', 'max:63',
                 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/',
                 Rule::unique('tenants', 'subdomain'),
-                Rule::notIn([config('ardesk.dev_subdomain')]),
+                // Endereços que o próprio sistema usa (painel, vitrine, WhatsApp, www...).
+                Rule::notIn([config('ardesk.dev_subdomain'), 'www', 'lshubs', 'evolution', 'api', 'mail', 'admin', 'app', 'suporte', 'ajuda', 'blog']),
             ],
         ], [
             'subdomain.regex' => 'Só letras minúsculas, números e hífen (sem começar ou terminar com hífen).',
@@ -83,6 +127,37 @@ class Signup extends Component
         $this->step = 2;
     }
 
+    public function selectPlanSimple(): void
+    {
+        $this->planTier = 'simple';
+        $this->businessVertical = null;
+        $this->businessType = '';
+        $this->selectedModules = [];
+        $this->step = 5;
+    }
+
+    /** Essencial: um módulo só (escolhido no passo 4). */
+    public function selectPlanEssential(): void
+    {
+        $this->planTier = 'essential';
+        $this->businessVertical = null;
+        $this->businessType = '';
+        $this->selectedModules = array_slice($this->selectedModules, 0, 1);
+        $this->step = 4;
+    }
+
+    public function chooseOnlyModule(string $key): void
+    {
+        abort_unless(array_key_exists($key, $this->moduleCatalog()), 404);
+        $this->selectedModules = [$key];
+    }
+
+    public function selectPlanFull(): void
+    {
+        $this->planTier = 'full';
+        $this->step = 3;
+    }
+
     public function selectVertical(string $key): void
     {
         $verticals = $this->verticals();
@@ -90,12 +165,23 @@ class Signup extends Component
 
         $this->businessVertical = $key;
         $this->selectedModules = $verticals[$key]['modules'];
-        $this->step = 3;
+        $this->step = 4;
     }
 
-    public function goToStep4(): void
+    public function goToAccessStep(): void
     {
-        $this->step = 4;
+        if ($this->planTier === 'essential' && count($this->selectedModules) !== 1) {
+            $this->addError('selectedModules', 'Escolha o módulo que você quer usar.');
+
+            return;
+        }
+
+        $this->step = 5;
+    }
+
+    public function planName(): string
+    {
+        return Tenant::planNameFor($this->selectedModules);
     }
 
     public function backTo(int $step): void
@@ -120,6 +206,10 @@ class Signup extends Component
 
         $verticalLabel = $this->businessVertical ? ($this->verticals()[$this->businessVertical]['label'] ?? null) : null;
 
+        $referrer = trim($this->referralCode) !== ''
+            ? Tenant::where('referral_code', strtoupper(trim($this->referralCode)))->first()
+            : null;
+
         $tenant = Tenant::query()->create([
             'name' => $this->name,
             'slug' => $slug,
@@ -127,6 +217,7 @@ class Signup extends Component
             'business_type' => $this->businessType ?: $verticalLabel,
             'status' => 'active',
             'trial_ends_at' => now()->addDays(14),
+            'referred_by_tenant_id' => $referrer?->id,
         ]);
 
         $user = User::query()->create([
@@ -153,15 +244,19 @@ class Signup extends Component
             ->isNotEmpty();
 
         $tenant->hubLinks()->createMany(array_filter([
-            ['type' => 'address', 'enabled' => false, 'position' => 0],
-            ['type' => 'quick_quote', 'enabled' => false, 'position' => 1],
-            ['type' => 'client_area', 'enabled' => $hasClientAreaContent, 'position' => 2],
+            ['type' => 'address', 'icon' => 'map-pin', 'enabled' => false, 'position' => 0],
+            ['type' => 'quick_quote', 'icon' => 'chat', 'enabled' => false, 'position' => 1],
+            ['type' => 'client_area', 'icon' => 'user', 'enabled' => $hasClientAreaContent, 'position' => 2],
             in_array('scheduling', $this->selectedModules, true)
-                ? ['type' => 'scheduling', 'enabled' => true, 'position' => 3]
+                ? ['type' => 'scheduling', 'icon' => 'calendar', 'enabled' => true, 'position' => 3]
                 : null,
             in_array('catalog', $this->selectedModules, true)
-                ? ['type' => 'catalog', 'enabled' => true, 'position' => 4]
+                ? ['type' => 'catalog', 'icon' => 'shop', 'enabled' => true, 'position' => 4]
                 : null,
+            // Ungated (not tied to selectedModules, like address/quick_quote
+            // above) -- starts disabled since there's nothing in it yet;
+            // Portal\Hub only shows it once there's at least one active item.
+            ['type' => 'portfolio', 'icon' => 'camera', 'enabled' => false, 'position' => 5],
         ]));
 
         // See ClaimAccountController: signup happens on the base domain, the

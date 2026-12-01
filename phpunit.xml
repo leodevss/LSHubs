@@ -35,5 +35,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Testes compilam as telas fora da pasta do site: rodar os testes como
+             root não pode deixar arquivos que o servidor (www-data) não consegue atualizar. -->
+        <env name="VIEW_COMPILED_PATH" value="/tmp/ardesk-test-views"/>
     </php>
 </phpunit>

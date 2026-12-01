@@ -32,6 +32,8 @@ class Edit extends Component
 
     public ?string $billingError = null;
 
+    public bool $billingErrorIsMissingDocument = false;
+
     public function mount(): void
     {
         $user = Auth::guard('admin')->user();
@@ -100,16 +102,31 @@ class Edit extends Component
         $this->dispatch('company-saved');
     }
 
-    public function pay(PlatformBillingClient $client): void
+    public function pay(PlatformBillingClient $client, string $cycle = 'mensal'): void
     {
+        $cycle = $cycle === 'anual' ? 'anual' : 'mensal';
         $tenant = TenantContext::current();
 
+        // Vitalício nunca gera cobrança, mesmo que alguém chame pay() direto.
+        if ($tenant->isLifetime()) {
+            return;
+        }
+
+        if (! $tenant->document_number) {
+            $this->billingError = 'Cadastre o CNPJ ou CPF da empresa antes de assinar.';
+            $this->billingErrorIsMissingDocument = true;
+
+            return;
+        }
+
         try {
-            $charge = $client->createCharge($tenant, $tenant->monthlyPrice());
+            $charge = $client->createCharge($tenant, $cycle === 'anual' ? $tenant->yearlyPrice() : $tenant->monthlyPrice(), $cycle);
             $this->paymentLink = $charge['payment_link'];
             $this->billingError = null;
+            $this->billingErrorIsMissingDocument = false;
         } catch (\Throwable $e) {
             $this->billingError = $e->getMessage();
+            $this->billingErrorIsMissingDocument = false;
         }
     }
 

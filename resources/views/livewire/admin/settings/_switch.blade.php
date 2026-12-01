@@ -1,0 +1,2 @@
+{{-- Interruptor visual: vai DENTRO de um <label> logo depois de um <input type="checkbox" class="peer sr-only">. --}}
+<span class="relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-400/50 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:left-[1.375rem]"></span>

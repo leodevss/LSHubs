@@ -33,7 +33,7 @@ class PlatformBillingClient
         }
 
         if (! $tenant->document_number) {
-            throw new Exception('Cadastre o CNPJ da empresa (em Orçamentos → Dados da empresa) antes de assinar.');
+            throw new Exception('Cadastre o CNPJ ou CPF da empresa (em Minha Conta → Dados da empresa) antes de assinar.');
         }
 
         $adminEmail = $tenant->users()->where('type', 'admin')->value('email');
@@ -60,8 +60,10 @@ class PlatformBillingClient
      * carries the tenant id so PlatformAsaasWebhookController knows whose
      * subscription to extend once it's paid.
      */
-    public function createCharge(Tenant $tenant, float $amount): array
+    public function createCharge(Tenant $tenant, float $amount, string $cycle = 'mensal'): array
     {
+        $yearly = $cycle === 'anual';
+
         $customerId = $this->findOrCreateCustomer($tenant);
 
         $response = $this->http()->post('/payments', [
@@ -69,8 +71,9 @@ class PlatformBillingClient
             'billingType' => 'UNDEFINED',
             'value' => $amount,
             'dueDate' => now()->addDays(3)->toDateString(),
-            'description' => 'Assinatura LSHubs',
-            'externalReference' => (string) $tenant->id,
+            'description' => $yearly ? 'Assinatura LSHubs (anual, 12 meses)' : 'Assinatura LSHubs',
+            // "12" = mensal; "12:anual" = anual (o webhook libera 365 dias).
+            'externalReference' => $yearly ? $tenant->id.':anual' : (string) $tenant->id,
         ]);
 
         if ($response->failed()) {

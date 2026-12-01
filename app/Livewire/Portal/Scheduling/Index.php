@@ -2,14 +2,15 @@
 
 namespace App\Livewire\Portal\Scheduling;
 
+use App\Jobs\SendWhatsAppMessage;
 use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Professional;
 use App\Models\Service;
+use App\Support\AppointmentBooking;
 use App\Support\AppointmentSlotFinder;
 use App\Support\HubTheme;
 use App\Support\TenantContext;
-use App\Support\WhatsAppNotifier;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -102,7 +103,7 @@ class Index extends Component
      * actually committed to a time. Someone already logged in (e.g.
      * rebooking from Início) skips straight to finalizeBooking().
      */
-    public function book(string $startsAt, WhatsAppNotifier $notifier): void
+    public function book(string $startsAt): void
     {
         if (! $this->slotStillFree($startsAt)) {
             $this->addError('slot', 'Esse horário acabou de ser reservado. Escolha outro.');
@@ -111,7 +112,7 @@ class Index extends Component
         }
 
         if (Auth::guard('portal')->check()) {
-            $this->finalizeBooking($startsAt, Auth::guard('portal')->id(), $notifier);
+            $this->finalizeBooking($startsAt, Auth::guard('portal')->id());
 
             return;
         }
@@ -177,7 +178,7 @@ class Index extends Component
      * Already-registered path: just the CPF, no need to retype name/phone
      * they gave us the first time they booked.
      */
-    public function confirmReturning(WhatsAppNotifier $notifier): void
+    public function confirmReturning(): void
     {
         $this->validate(['returningCpf' => ['required', 'string']], [], ['returningCpf' => 'CPF']);
 
@@ -193,7 +194,7 @@ class Index extends Component
             return;
         }
 
-        $this->loginAndBook($customer, $notifier);
+        $this->loginAndBook($customer);
     }
 
     /**
@@ -202,7 +203,7 @@ class Index extends Component
      * (they just didn't realize they'd been here before), log into that
      * account instead of erroring -- friendlier than blocking them.
      */
-    public function confirmIdentity(WhatsAppNotifier $notifier): void
+    public function confirmIdentity(): void
     {
         $this->validate([
             'identifyName' => ['required', 'string', 'max:255'],
@@ -232,7 +233,7 @@ class Index extends Component
             ]);
         }
 
-        $this->loginAndBook($customer, $notifier);
+        $this->loginAndBook($customer);
     }
 
     /**
@@ -275,7 +276,7 @@ class Index extends Component
         return $customer;
     }
 
-    private function loginAndBook(Customer $customer, WhatsAppNotifier $notifier): void
+    private function loginAndBook(Customer $customer): void
     {
         Auth::guard('portal')->login($customer);
         session()->regenerate();
@@ -287,7 +288,7 @@ class Index extends Component
             return;
         }
 
-        $this->finalizeBooking($this->pendingStartsAt, $customer->id, $notifier);
+        $this->finalizeBooking($this->pendingStartsAt, $customer->id);
     }
 
     private function slotStillFree(string $startsAt): bool
@@ -296,52 +297,16 @@ class Index extends Component
         $professional = Professional::query()->find($this->selectedProfessionalId);
         abort_unless($service && $professional, 404);
 
-        $start = Carbon::parse($startsAt);
-        $end = $start->copy()->addMinutes($service->duration_minutes);
-
-        if ($start->lt(now())) {
-            return false;
-        }
-
-        return ! Appointment::query()
-            ->where('professional_id', $professional->id)
-            ->where('status', 'confirmed')
-            ->where('starts_at', '<', $end)
-            ->where('ends_at', '>', $start)
-            ->exists();
+        return AppointmentBooking::isFree($service, $professional, Carbon::parse($startsAt));
     }
 
-    private function finalizeBooking(string $startsAt, int $customerId, WhatsAppNotifier $notifier): void
+    private function finalizeBooking(string $startsAt, int $customerId): void
     {
         $service = Service::query()->find($this->selectedServiceId);
         $professional = Professional::query()->find($this->selectedProfessionalId);
 
         $start = Carbon::parse($startsAt);
-        $end = $start->copy()->addMinutes($service->duration_minutes);
-
-        Appointment::query()->create([
-            'customer_id' => $customerId,
-            'professional_id' => $professional->id,
-            'service_id' => $service->id,
-            'starts_at' => $start,
-            'ends_at' => $end,
-            'status' => 'confirmed',
-        ]);
-
-        $customer = Customer::query()->find($customerId);
-
-        if ($customer?->phone) {
-            $message = sprintf(
-                "Olá, %s! Seu agendamento foi confirmado: %s com %s, dia %s às %s. Até lá!",
-                explode(' ', $customer->name)[0],
-                $service->name,
-                $professional->name,
-                $start->format('d/m'),
-                $start->format('H:i'),
-            );
-
-            $notifier->send(TenantContext::current(), $customer->phone, $message);
-        }
+        AppointmentBooking::book(Customer::query()->findOrFail($customerId), $service, $professional, $start);
 
         $this->justBookedLabel = $start->translatedFormat('d/m').' às '.$start->format('H:i');
         $this->step = 1;
@@ -383,6 +348,17 @@ class Index extends Component
             }
         }
 
+        // Passo 2: o próximo horário livre de cada profissional pro serviço
+        // escolhido -- ajuda o cliente a decidir sem abrir um por um.
+        $nextByProfessional = [];
+        if ($this->step === 2 && $selectedService) {
+            foreach (Professional::query()->where('active', true)->get() as $professional) {
+                $slots = $slotFinder->availableSlots($professional, $selectedService);
+                $firstDay = array_key_first($slots);
+                $nextByProfessional[$professional->id] = $firstDay ? ($slots[$firstDay][0]['starts_at'] ?? null) : null;
+            }
+        }
+
         $isLoggedIn = Auth::guard('portal')->check();
 
         return view('livewire.portal.scheduling.index', [
@@ -390,6 +366,8 @@ class Index extends Component
             'services' => Service::query()->where('active', true)->orderBy('position')->get(),
             'professionals' => Professional::query()->where('active', true)->orderBy('position')->get(),
             'periodsForSelectedDate' => $periodsForSelectedDate,
+            'nextByProfessional' => $nextByProfessional,
+            'tenant' => TenantContext::current(),
             'selectedService' => $selectedService,
             'selectedProfessional' => $selectedProfessional,
             'slotsByDate' => $slotsByDate,

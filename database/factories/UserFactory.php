@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Professional;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -53,11 +55,20 @@ class UserFactory extends Factory
         ]);
     }
 
-    public function admin(\App\Models\Tenant $tenant): static
+    public function admin(Tenant $tenant): static
     {
         return $this->state(fn (array $attributes) => [
             'type' => 'admin',
             'tenant_id' => $tenant->id,
+        ]);
+    }
+
+    public function professional(Tenant $tenant, Professional $professional): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'type' => 'professional',
+            'tenant_id' => $tenant->id,
+            'professional_id' => $professional->id,
         ]);
     }
 }

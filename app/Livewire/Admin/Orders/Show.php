@@ -2,10 +2,10 @@
 
 namespace App\Livewire\Admin\Orders;
 
+use App\Jobs\SendWhatsAppMessage;
 use App\Models\Order;
 use App\Models\Product;
 use App\Support\TenantContext;
-use App\Support\WhatsAppNotifier;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -17,7 +17,7 @@ class Show extends Component
     public string $status = 'novo';
 
     /** Complete sentences the customer is told for each status, in the tone already used for booking/reschedule WhatsApp messages. */
-    private const STATUS_MESSAGES = [
+    public const STATUS_MESSAGES = [
         'preparando' => 'Seu pedido já está sendo preparado.',
         'pronto' => 'Seu pedido está pronto! Pode vir retirar quando quiser.',
         'entregue' => 'Seu pedido foi entregue. Obrigado pela compra!',
@@ -26,13 +26,15 @@ class Show extends Component
 
     public function mount(Order $order): void
     {
-        abort_unless(TenantContext::current()->hasModule('catalog'), 404);
+        $tenant = TenantContext::current();
+
+        abort_unless($tenant->hasModule('catalog') && $tenant->catalog_show_prices, 404);
 
         $this->order = $order->load(['customer', 'invoice', 'items']);
         $this->status = $order->status;
     }
 
-    public function save(WhatsAppNotifier $notifier): void
+    public function save(): void
     {
         $this->validate([
             'status' => ['required', 'in:novo,preparando,pronto,entregue,cancelado'],
@@ -54,13 +56,13 @@ class Show extends Component
         $this->order->update(['status' => $this->status]);
 
         if ($this->status !== $previousStatus && $this->order->customer?->phone) {
-            $this->notifyCustomer($notifier);
+            $this->notifyCustomer();
         }
 
         $this->dispatch('order-saved');
     }
 
-    private function notifyCustomer(WhatsAppNotifier $notifier): void
+    private function notifyCustomer(): void
     {
         $phrase = self::STATUS_MESSAGES[$this->status] ?? null;
 
@@ -75,13 +77,10 @@ class Show extends Component
             $phrase = 'Seu pedido está pronto e sai pra entrega em breve!';
         }
 
-        $message = sprintf(
-            'Olá, %s! %s',
-            explode(' ', $this->order->customer->name)[0],
-            $phrase,
-        );
+        $message = \App\Support\WhatsAppVoice::opening(TenantContext::current(), $this->order->customer->name)
+            ."\n\n".'Sobre o seu pedido #'.$this->order->id.': '.$phrase;
 
-        $notifier->send(TenantContext::current(), $this->order->customer->phone, $message);
+        SendWhatsAppMessage::dispatch(TenantContext::current(), $this->order->customer->phone, $message);
     }
 
     public function render()

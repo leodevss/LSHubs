@@ -1,103 +1,100 @@
+@php
+    $filters = ['' => 'Todos', 'pagante' => 'Pagantes', 'teste' => 'Em teste', 'vencido' => 'Vencidos', 'suspenso' => 'Suspensos'];
+    $palette = ['#10b981', '#0ea5e9', '#6366f1', '#ec4899', '#f59e0b', '#14b8a6', '#8b5cf6', '#ef4444'];
+@endphp
 <div>
-    <div class="mb-6 flex items-center justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-semibold tracking-tight">Lojistas</h1>
-            <p class="text-sm text-slate-500 mt-1">{{ $tenants->count() }} loja(s) na plataforma.</p>
-        </div>
-        <a href="{{ route('dev.tenants.create') }}" class="rounded-xl bg-slate-100 text-slate-950 font-medium px-4 py-2.5 text-sm hover:bg-white transition shrink-0">
-            + Novo lojista
+    <x-dev.header title="Lojistas" :subtitle="$counts[''].' '.($counts[''] === 1 ? 'loja' : 'lojas').' na plataforma · R$ '.number_format($mrr, 2, ',', '.').' de MRR'">
+        <a href="{{ route('dev.tenants.create') }}" class="inline-flex items-center gap-1.5 rounded-xl bg-[#0d7a5f] px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="h-4 w-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+            Novo lojista
         </a>
+    </x-dev.header>
+
+    {{-- Busca + filtros --}}
+    <div class="mb-4 space-y-3">
+        <div class="relative">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Buscar por nome, endereço, tipo ou e-mail..."
+                   class="w-full rounded-xl border-0 bg-white py-2.5 pl-10 pr-3.5 text-[16px] ring-1 ring-neutral-200 transition focus:outline-none focus:ring-2 focus:ring-emerald-400/40 sm:text-sm">
+        </div>
+        <div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+            @foreach ($filters as $key => $label)
+                <button type="button" wire:click="$set('filter', '{{ $key }}')"
+                        @class(['flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition',
+                                'bg-neutral-900 text-white' => $filter === $key,
+                                'bg-white text-neutral-600 ring-1 ring-neutral-200 hover:ring-neutral-300' => $filter !== $key])>
+                    {{ $label }}
+                    <span @class(['rounded-full px-1.5 text-[11px]', 'bg-white/20' => $filter === $key, 'bg-neutral-100 text-neutral-500' => $filter !== $key])>{{ $counts[$key] }}</span>
+                </button>
+            @endforeach
+        </div>
     </div>
 
-    <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="border-b border-white/10 text-left text-xs text-slate-500 uppercase tracking-wide">
-                        <th class="px-5 py-3 font-medium">Loja</th>
-                        <th class="px-5 py-3 font-medium">Admin</th>
-                        <th class="px-5 py-3 font-medium">Negócio</th>
-                        <th class="px-5 py-3 font-medium">Plano</th>
-                        <th class="px-5 py-3 font-medium">Acesso</th>
-                        <th class="px-5 py-3 font-medium text-right">Clientes</th>
-                        <th class="px-5 py-3 font-medium">Desde</th>
-                        <th class="px-5 py-3 font-medium">Status</th>
-                        <th class="w-10"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($tenants as $tenant)
-                        @php
-                            $admin = $tenant->users->first();
-                            $now = now();
-                            $access = match (true) {
-                                $tenant->subscription_active_until && $now->lt($tenant->subscription_active_until)
-                                    => ['label' => 'Assinante até ' . $tenant->subscription_active_until->format('d/m/y'), 'class' => 'bg-emerald-500/10 text-emerald-400'],
-                                $tenant->trial_ends_at && $now->lt($tenant->trial_ends_at)
-                                    => ['label' => 'Trial · ' . $now->diffInDays($tenant->trial_ends_at) . 'd restantes', 'class' => 'bg-amber-500/10 text-amber-400'],
-                                default => ['label' => 'Vencido', 'class' => 'bg-red-500/10 text-red-400'],
-                            };
-                        @endphp
-                        <tr class="border-b border-white/5 last:border-0 hover:bg-white/[0.03] transition cursor-pointer"
-                            onclick="window.location='{{ route('dev.tenants.edit', $tenant) }}'">
-                            <td class="px-5 py-3.5">
-                                <div class="flex items-center gap-3">
-                                    <div class="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-slate-700 to-slate-900 ring-1 ring-white/10 flex items-center justify-center text-xs font-semibold">
-                                        {{ mb_substr($tenant->name, 0, 1) }}
-                                    </div>
-                                    <div class="min-w-0">
-                                        <div class="font-medium truncate">{{ $tenant->name }}</div>
-                                        <div class="text-xs text-slate-500 truncate">{{ $tenant->subdomain }}.{{ config('ardesk.base_domain') }}</div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-3.5">
-                                @if ($admin)
-                                    <div class="text-slate-200 truncate max-w-[180px]">{{ $admin->name }}</div>
-                                    <div class="text-xs text-slate-500 truncate max-w-[180px]">{{ $admin->email }}</div>
-                                @else
-                                    <span class="text-xs text-slate-600">Sem admin</span>
+    <div wire:loading.class="opacity-60" class="transition-opacity">
+        @if ($tenants->isEmpty())
+            <div class="rounded-2xl bg-white px-6 py-14 text-center ring-1 ring-neutral-200">
+                <p class="text-sm font-semibold text-neutral-800">{{ $search || $filter ? 'Nenhuma loja com esse filtro.' : 'Nenhum lojista cadastrado ainda.' }}</p>
+                @if ($search || $filter)
+                    <button type="button" wire:click="$set('filter', ''); $set('search', '')" class="mt-2 text-sm font-semibold text-emerald-700 hover:underline">Limpar filtros</button>
+                @endif
+            </div>
+        @else
+            <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200">
+                @foreach ($tenants as $tenant)
+                    @php
+                        $admin = $tenant->users->first();
+                        $access = \App\Livewire\Dev\Tenants\Index::access($tenant);
+                        $color = $palette[$tenant->id % count($palette)];
+                    @endphp
+                    <a href="{{ route('dev.tenants.edit', $tenant) }}" wire:key="t-{{ $tenant->id }}"
+                       class="group flex items-center gap-3.5 px-4 py-3.5 transition hover:bg-neutral-50 sm:px-5 {{ ! $loop->last ? 'border-b border-neutral-100' : '' }}">
+                        @if ($tenant->logoUrl())
+                            <img src="{{ $tenant->logoUrl() }}" alt="" class="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-neutral-200">
+                        @else
+                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-extrabold" style="background-color: color-mix(in srgb, {{ $color }} 14%, white); color: {{ $color }};">{{ mb_strtoupper(mb_substr($tenant->name, 0, 1)) }}</span>
+                        @endif
+                        <span class="min-w-0 flex-1">
+                            <span class="flex items-center gap-2">
+                                <span class="truncate text-[15px] font-bold text-neutral-900">{{ $tenant->name }}</span>
+                                @if ($tenant->status === 'suspended')
+                                    <x-dev.pill tone="bad">Suspenso</x-dev.pill>
                                 @endif
-                            </td>
-                            <td class="px-5 py-3.5 text-slate-400">
-                                {{ $tenant->business_type ?: '—' }}
-                            </td>
-                            <td class="px-5 py-3.5">
-                                <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-white/5 text-slate-400">
-                                    {{ ucfirst($tenant->plan_tier) }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-3.5">
-                                <span class="text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap {{ $access['class'] }}">
-                                    {{ $access['label'] }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-3.5 text-right tabular-nums text-slate-300">
-                                {{ $tenant->customers_count }}
-                            </td>
-                            <td class="px-5 py-3.5 text-slate-500 whitespace-nowrap">
-                                {{ $tenant->created_at->format('d/m/Y') }}
-                            </td>
-                            <td class="px-5 py-3.5">
-                                <span @class([
-                                    'text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap' => true,
-                                    'bg-emerald-500/10 text-emerald-400' => $tenant->status === 'active',
-                                    'bg-red-500/10 text-red-400' => $tenant->status === 'suspended',
-                                ])>{{ $tenant->status === 'active' ? 'Ativo' : 'Suspenso' }}</span>
-                            </td>
-                            <td class="px-5 py-3.5 text-slate-600">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                                </svg>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="px-5 py-10 text-center text-sm text-slate-500">Nenhum lojista cadastrado ainda.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+                            </span>
+                            <span class="mt-0.5 block truncate text-xs text-neutral-500">
+                                {{ $tenant->subdomain }}.{{ config('ardesk.base_domain') }}
+                                @if ($tenant->business_type) · {{ $tenant->business_type }} @endif
+                            </span>
+                            <span class="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
+                                <x-dev.pill :tone="$access['tone']">{{ $access['label'] }}{{ $access['detail'] ? ' · '.$access['detail'] : '' }}</x-dev.pill>
+                            </span>
+                        </span>
+
+                        <span class="hidden w-44 shrink-0 md:block">
+                            <x-dev.pill :tone="$access['tone']">{{ $access['label'] }}</x-dev.pill>
+                            @if ($access['detail'])
+                                <span class="mt-1 block text-[11.5px] text-neutral-400">{{ $access['detail'] }}</span>
+                            @endif
+                        </span>
+                        <span class="hidden w-36 shrink-0 lg:block">
+                            <span class="block text-[13px] font-semibold text-neutral-700">{{ $tenant->planName() }}</span>
+                            <span class="block text-[11.5px] text-neutral-400">{{ $tenant->isLifetime() ? 'sem mensalidade' : 'R$ '.number_format($tenant->monthlyPrice(), 2, ',', '.').'/mês' }}</span>
+                        </span>
+                        <span class="hidden w-20 shrink-0 text-right sm:block">
+                            <span class="block text-[15px] font-bold tabular-nums text-neutral-800">{{ $tenant->customers_count }}</span>
+                            <span class="block text-[11px] text-neutral-400">{{ $tenant->customers_count === 1 ? 'cliente' : 'clientes' }}</span>
+                        </span>
+                        <span class="hidden w-40 shrink-0 xl:block">
+                            @if ($admin)
+                                <span class="block truncate text-[13px] font-medium text-neutral-700">{{ $admin->name }}</span>
+                                <span class="block truncate text-[11.5px] text-neutral-400">{{ $admin->email }}</span>
+                            @else
+                                <span class="block text-[12px] text-neutral-400">Sem admin</span>
+                            @endif
+                        </span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0 text-neutral-300 transition group-hover:text-neutral-500"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                    </a>
+                @endforeach
+            </div>
+        @endif
     </div>
 </div>

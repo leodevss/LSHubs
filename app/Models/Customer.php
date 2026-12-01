@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -19,9 +20,9 @@ use Illuminate\Support\Facades\Storage;
  */
 #[Fillable([
     'cpf', 'asaas_customer_id', 'name', 'email', 'phone', 'active',
-    'address_line', 'address_number', 'address_neighborhood', 'address_city', 'address_state', 'address_zip',
+    'address_line', 'address_number', 'complemento', 'address_neighborhood', 'address_city', 'address_state', 'address_zip',
     'latitude', 'longitude', 'contract_path', 'contract_started_at', 'contract_ends_at',
-    'contract_monthly_value',
+    'contract_monthly_value', 'is_one_time_sale',
 ])]
 class Customer extends Model implements AuthenticatableContract
 {
@@ -37,6 +38,7 @@ class Customer extends Model implements AuthenticatableContract
             'contract_started_at' => 'date',
             'contract_ends_at' => 'date',
             'contract_monthly_value' => 'decimal:2',
+            'is_one_time_sale' => 'boolean',
         ];
     }
 
@@ -66,6 +68,64 @@ class Customer extends Model implements AuthenticatableContract
     public function formattedCpf(): string
     {
         return preg_replace('/(\d{3})(\d{3})(\d{3})(\d{2})/', '$1.$2.$3-$4', $this->cpf);
+    }
+
+    private const LOGIN_OTP_MINUTES = 10;
+
+    private const LOGIN_OTP_MAX_ATTEMPTS = 5;
+
+    /**
+     * Gera um código de 6 dígitos pro segundo fator do login (CPF sozinho
+     * não é segredo -- ver comentário na migration). Só o hash fica salvo;
+     * o código em texto puro só existe aqui, pra quem chamou mandar por
+     * WhatsApp na hora.
+     */
+    public function gerarCodigoLogin(): string
+    {
+        $codigo = (string) random_int(100000, 999999);
+
+        $this->login_otp_hash = Hash::make($codigo);
+        $this->login_otp_expires_at = now()->addMinutes(self::LOGIN_OTP_MINUTES);
+        $this->login_otp_attempts = 0;
+        $this->save();
+
+        return $codigo;
+    }
+
+    /**
+     * true só quando o código bate, não expirou e ainda não estourou o
+     * limite de tentativas -- em qualquer erro, incrementa as tentativas
+     * (não o contrário: código certo mas expirado NÃO reseta o contador,
+     * senão dava pra ficar tentando pra sempre só reenviando pedidos).
+     * Sucesso invalida o código (uso único).
+     */
+    public function verificarCodigoLogin(string $codigo): bool
+    {
+        if (! $this->login_otp_hash || ! $this->login_otp_expires_at) {
+            return false;
+        }
+
+        if ($this->login_otp_attempts >= self::LOGIN_OTP_MAX_ATTEMPTS) {
+            return false;
+        }
+
+        if (now()->gt($this->login_otp_expires_at)) {
+            return false;
+        }
+
+        if (! Hash::check($codigo, $this->login_otp_hash)) {
+            $this->increment('login_otp_attempts');
+
+            return false;
+        }
+
+        $this->forceFill([
+            'login_otp_hash' => null,
+            'login_otp_expires_at' => null,
+            'login_otp_attempts' => 0,
+        ])->save();
+
+        return true;
     }
 
     public function contractUrl(): ?string

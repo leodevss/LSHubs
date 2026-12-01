@@ -14,7 +14,9 @@ class Index extends Component
 {
     public function mount(): void
     {
-        abort_unless(TenantContext::current()->hasModule('catalog'), 404);
+        $tenant = TenantContext::current();
+
+        abort_unless($tenant->hasModule('catalog') && $tenant->catalog_show_prices, 404);
     }
 
     public function render()

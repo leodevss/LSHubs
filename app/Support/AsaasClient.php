@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Tenant;
 use Exception;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -104,8 +105,14 @@ class AsaasClient
             'billingType' => $billingType,
             'value' => (float) $invoice->amount,
             'dueDate' => $invoice->due_date->toDateString(),
-            'description' => $invoice->serviceOrder?->description,
+            'description' => $invoice->description ?: $invoice->serviceOrder?->description,
         ];
+
+        // "Parcela 2/6" ajuda o cliente a reconhecer a cobrança certa quando
+        // olha o extrato/boleto do Asaas, sem precisar abrir o link.
+        if ($invoice->isInstallmentPlan()) {
+            $payload['description'] = trim(($payload['description'] ?: '').' ('.$invoice->installmentLabel().')');
+        }
 
         // Both opt-in per tenant (null = don't charge anything extra for
         // being late) -- fine is a one-time %, interest accrues monthly and
@@ -163,7 +170,61 @@ class AsaasClient
         ];
     }
 
-    private function errorMessage(\Illuminate\Http\Client\Response $response): string
+    /**
+     * Deletes a not-yet-paid charge in Asaas -- used when an invoice was
+     * created by mistake (wrong batch of installments, wrong amount) and
+     * needs to disappear from the customer's side too, not just locally.
+     * Asaas refuses to delete a charge that's already been received/
+     * confirmed, which is fine: callers only reach this for unpaid invoices.
+     */
+    /**
+     * QR code + "copia e cola" do PIX de uma cobrança (vale também pra boleto:
+     * o Asaas emite boleto com PIX). Devolve null se não houver PIX pra ela.
+     *
+     * @return array{payload: string, image: string, expires: ?string}|null
+     */
+    public function pixQrCode(string $chargeId): ?array
+    {
+        $response = $this->http()->timeout(8)->get("/payments/{$chargeId}/pixQrCode");
+
+        if ($response->failed() || ! $response->json('payload')) {
+            return null;
+        }
+
+        return [
+            'payload' => (string) $response->json('payload'),
+            'image' => (string) $response->json('encodedImage'),
+            'expires' => $response->json('expirationDate'),
+        ];
+    }
+
+    public function deleteCharge(string $chargeId): void
+    {
+        $response = $this->http()->delete("/payments/{$chargeId}");
+
+        if ($response->failed()) {
+            throw new Exception('Asaas (excluir cobrança): '.$this->errorMessage($response));
+        }
+    }
+
+    /**
+     * "Recebi em dinheiro/PIX direto": dá baixa na cobrança no Asaas também,
+     * senão ele continua cobrando e lembrando o cliente de algo já pago.
+     */
+    public function receiveInCash(string $chargeId, float $value, string $date): void
+    {
+        $response = $this->http()->post("/payments/{$chargeId}/receiveInCash", [
+            'paymentDate' => $date,
+            'value' => $value,
+            'notifyCustomer' => false,
+        ]);
+
+        if ($response->failed()) {
+            throw new Exception('Asaas (confirmar recebimento): '.$this->errorMessage($response));
+        }
+    }
+
+    private function errorMessage(Response $response): string
     {
         $first = $response->json('errors.0.description');
 

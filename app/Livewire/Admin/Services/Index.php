@@ -66,6 +66,7 @@ class Index extends Component
 
         $this->reset('newName', 'newDescription', 'newDuration', 'newPrice');
         $this->loadServices();
+        $this->dispatch('service-added');
     }
 
     public function deleteService(int $id): void

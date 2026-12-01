@@ -1,73 +1,93 @@
+@php
+    $input = 'w-full rounded-xl border-0 bg-neutral-50 px-3.5 py-2.5 text-[16px] ring-1 ring-neutral-200 transition focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400/40 sm:text-sm';
+    $label = 'mb-1.5 block text-[13px] font-semibold text-neutral-800';
+@endphp
 <div>
-    <div class="mb-6 flex items-center gap-4">
-        <a href="{{ route('dev.tenants.index') }}" class="text-slate-500 hover:text-slate-300 transition">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
-            </svg>
-        </a>
-        <h1 class="text-2xl font-semibold tracking-tight">Novo lojista</h1>
-    </div>
+    <x-dev.header title="Novo lojista" subtitle="Cria a loja e o primeiro acesso ao painel dela." :back="route('dev.tenants.index')" />
 
-    <form wire:submit="save" class="max-w-lg space-y-4">
-        <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur p-5 space-y-4">
-            <h2 class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Loja</h2>
-
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Nome da loja</label>
-                <input type="text" wire:model="name" placeholder="Refrigeração Exemplo Ltda"
-                       class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                @error('name') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-            </div>
-
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Subdomínio</label>
-                <div class="flex items-center rounded-xl ring-1 ring-white/10 focus-within:ring-emerald-400/40 overflow-hidden transition">
-                    <input type="text" wire:model="subdomain" placeholder="minhaloja"
-                           class="flex-1 bg-black/20 focus:outline-none px-3.5 py-2.5 text-sm">
-                    <span class="px-3.5 py-2.5 text-sm text-slate-500 bg-black/30 border-l border-white/10">.{{ config('ardesk.base_domain') }}</span>
+    <form wire:submit="save" class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div class="min-w-0 space-y-4">
+            <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200">
+                <div class="flex items-center gap-3 border-b border-neutral-100 px-5 py-4">
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d7a5f] text-xs font-bold text-white">1</span>
+                    <h2 class="text-[15px] font-bold">A loja</h2>
                 </div>
-                @error('subdomain') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-            </div>
+                <div class="space-y-4 p-5">
+                    <div>
+                        <label class="{{ $label }}">Nome da loja</label>
+                        <input type="text" wire:model="name" placeholder="Refrigeração Exemplo Ltda" class="{{ $input }}">
+                        @error('name') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Endereço do Hub</label>
+                        <div class="flex overflow-hidden rounded-xl ring-1 ring-neutral-200 transition focus-within:ring-2 focus-within:ring-emerald-400/40">
+                            <input type="text" wire:model="subdomain" placeholder="minhaloja" autocapitalize="off" spellcheck="false" class="min-w-0 flex-1 border-0 bg-neutral-50 px-3.5 py-2.5 text-[16px] focus:bg-white focus:outline-none focus:ring-0 sm:text-sm">
+                            <span class="flex items-center border-l border-neutral-200 bg-neutral-100 px-3.5 text-sm text-neutral-500">.{{ config('ardesk.base_domain') }}</span>
+                        </div>
+                        @error('subdomain') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
+                        <p class="mt-1.5 text-xs text-neutral-400">Só letras minúsculas, números e hífen.</p>
+                    </div>
+                    <div>
+                        <span class="{{ $label }}">Faixa</span>
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (['standard' => ['Standard', 'Com o selo "Feito com LSHubs"'], 'premium' => ['Premium', 'Sem selo, com domínio próprio']] as $tierKey => [$tierName, $tierDesc])
+                                <label @class(['flex cursor-pointer items-start gap-2.5 rounded-xl p-3 ring-1 transition', 'bg-emerald-50/60 ring-emerald-300' => $planTier === $tierKey, 'ring-neutral-200 hover:ring-neutral-300' => $planTier !== $tierKey])>
+                                    <input type="radio" wire:model.live="planTier" value="{{ $tierKey }}" class="mt-0.5 shrink-0">
+                                    <span>
+                                        <span class="block text-sm font-semibold">{{ $tierName }}</span>
+                                        <span class="block text-xs text-neutral-500">{{ $tierDesc }}</span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </section>
 
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Plano</label>
-                <select wire:model="planTier" class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 px-3.5 py-2.5 text-sm">
-                    <option value="standard">Standard</option>
-                    <option value="premium">Premium</option>
-                </select>
-            </div>
+            <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200">
+                <div class="flex items-center gap-3 border-b border-neutral-100 px-5 py-4">
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d7a5f] text-xs font-bold text-white">2</span>
+                    <div>
+                        <h2 class="text-[15px] font-bold">Acesso do lojista</h2>
+                        <p class="text-xs text-neutral-500">O lojista pode trocar tudo depois em Minha conta.</p>
+                    </div>
+                </div>
+                <div class="grid gap-4 p-5 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="{{ $label }}">Nome</label>
+                        <input type="text" wire:model="adminName" class="{{ $input }}">
+                        @error('adminName') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">E-mail</label>
+                        <input type="email" wire:model="adminEmail" class="{{ $input }}">
+                        @error('adminEmail') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div x-data="{ show: false }">
+                        <label class="{{ $label }}">Senha</label>
+                        <div class="relative">
+                            <input :type="show ? 'text' : 'password'" wire:model="adminPassword" class="{{ $input }} pr-20">
+                            <button type="button" @click="show = ! show" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2.5 py-1 text-xs font-semibold text-neutral-500 hover:bg-neutral-100" x-text="show ? 'Ocultar' : 'Mostrar'"></button>
+                        </div>
+                        @error('adminPassword') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <div class="rounded-2xl bg-white/[0.03] ring-1 ring-white/10 backdrop-blur p-5 space-y-4">
-            <div>
-                <h2 class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Login do lojista</h2>
-                <p class="text-xs text-slate-600 mt-1">Cria o primeiro acesso ao painel Admin. O lojista pode trocar tudo depois em Minha Conta.</p>
+        <aside class="lg:sticky lg:top-6 lg:self-start">
+            <div class="rounded-2xl bg-white p-5 ring-1 ring-neutral-200">
+                <p class="text-[15px] font-bold">Resumo</p>
+                <dl class="mt-3 space-y-2 text-[13px]">
+                    <div class="flex justify-between gap-3"><dt class="text-neutral-500">Loja</dt><dd class="truncate font-medium" x-text="$wire.name || '—'"></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-neutral-500">Teste grátis</dt><dd class="font-medium">14 dias</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-neutral-500">Faixa</dt><dd class="font-medium">{{ $planTier === 'premium' ? 'Premium' : 'Standard' }}</dd></div>
+                </dl>
+                <button type="submit" wire:loading.attr="disabled" wire:target="save" class="mt-5 w-full rounded-xl bg-[#0d7a5f] px-5 py-3 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-60">
+                    <span wire:loading.remove wire:target="save">Criar lojista</span>
+                    <span wire:loading wire:target="save">Criando...</span>
+                </button>
             </div>
-
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Nome</label>
-                <input type="text" wire:model="adminName"
-                       class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                @error('adminName') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-            </div>
-
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">E-mail</label>
-                <input type="email" wire:model="adminEmail"
-                       class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                @error('adminEmail') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-            </div>
-
-            <div>
-                <label class="text-sm text-slate-400 block mb-1.5">Senha</label>
-                <input type="password" wire:model="adminPassword"
-                       class="w-full rounded-xl bg-black/20 ring-1 ring-white/10 focus:ring-emerald-400/40 focus:outline-none px-3.5 py-2.5 text-sm transition">
-                @error('adminPassword') <p class="text-xs text-red-400 mt-1.5">{{ $message }}</p> @enderror
-            </div>
-        </div>
-
-        <button type="submit" class="rounded-xl bg-slate-100 text-slate-950 font-medium px-5 py-2.5 text-sm hover:bg-white transition">
-            Criar lojista
-        </button>
+        </aside>
     </form>
 </div>

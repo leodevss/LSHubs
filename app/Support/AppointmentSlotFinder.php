@@ -20,8 +20,8 @@ class AppointmentSlotFinder
 
     /**
      * @param  int|null  $excludeAppointmentId  the appointment being
-     *         rescheduled shouldn't block its own current slot from
-     *         reappearing as available while picking a new time
+     *                                          rescheduled shouldn't block its own current slot from
+     *                                          reappearing as available while picking a new time
      * @return array<string, array<int, array{starts_at: Carbon, ends_at: Carbon}>> keyed by Y-m-d
      */
     public function availableSlots(Professional $professional, Service $service, ?int $excludeAppointmentId = null): array
@@ -43,19 +43,28 @@ class AppointmentSlotFinder
         for ($date = now()->copy()->startOfDay(); $date->lte($rangeEnd); $date->addDay()) {
             $dayKey = self::DAY_KEYS[$date->dayOfWeekIso - 1];
 
-            if (! isset($workingHours[$dayKey])) {
+            if (! isset($workingHours[$dayKey]) || ! $professional->isAvailableOn($date)) {
                 continue;
             }
 
-            [$open, $close] = $workingHours[$dayKey];
-            $slotStart = $date->copy()->setTimeFromTimeString($open);
-            $dayClose = $date->copy()->setTimeFromTimeString($close);
+            $dayHours = $workingHours[$dayKey];
+            $slotStart = $date->copy()->setTimeFromTimeString($dayHours['open']);
+            $dayClose = $date->copy()->setTimeFromTimeString($dayHours['close']);
+
+            // Nobody works through lunch -- both bounds are optional, so a
+            // day with no break set behaves exactly as before.
+            $breakStart = ! empty($dayHours['break_start']) ? $date->copy()->setTimeFromTimeString($dayHours['break_start']) : null;
+            $breakEnd = ! empty($dayHours['break_end']) ? $date->copy()->setTimeFromTimeString($dayHours['break_end']) : null;
+
             $daySlots = [];
 
             while ($slotStart->copy()->addMinutes($duration)->lte($dayClose)) {
                 $slotEnd = $slotStart->copy()->addMinutes($duration);
 
-                if ($slotStart->gt(now()) && ! $booked->contains(
+                $overlapsBreak = $breakStart && $breakEnd
+                    && $slotStart->lt($breakEnd) && $slotEnd->gt($breakStart);
+
+                if ($slotStart->gt(now()) && ! $overlapsBreak && ! $booked->contains(
                     fn ($appointment) => $slotStart->lt($appointment->ends_at) && $slotEnd->gt($appointment->starts_at)
                 )) {
                     $daySlots[] = ['starts_at' => $slotStart->copy(), 'ends_at' => $slotEnd->copy()];
